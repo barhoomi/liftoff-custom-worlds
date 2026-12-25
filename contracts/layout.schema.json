@@ -1,0 +1,36 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "layout.json: the assets in a custom map",
+  "description": "Written by hand, read by mod/Runtime/Layout.cs. Optional. Unity space: metres, Y up, +Z forward, left-handed.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["format", "place", "hide"],
+  "properties": {
+    "format": {"type": "integer", "const": 1},
+    "place": {
+      "type": "array",
+      "items": {
+        "type": "object", "additionalProperties": false, "required": ["asset", "position"],
+        "properties": {
+          "asset": {"type": "string", "pattern": "^[a-z0-9-]+$", "description": "The asset's folder in the assets folder."},
+          "position": {"type": "array", "minItems": 3, "maxItems": 3, "items": {"type": "number"}, "description": "Where the asset's origin goes."},
+          "rotation": {"type": "array", "minItems": 3, "maxItems": 3, "items": {"type": "number"}, "description": "Degrees around X, Y and Z, as in Unity. For something standing on the floor only the middle one matters: clockwise seen from above."},
+          "scale": {"type": "number", "exclusiveMinimum": 0}
+        }
+      }
+    },
+    "hide": {
+      "description": "Boxes in which nothing of the scan is drawn or solid.",
+      "type": "array",
+      "items": {
+        "type": "object", "additionalProperties": false, "required": ["center", "size"],
+        "properties": {
+          "center": {"type": "array", "minItems": 3, "maxItems": 3, "items": {"type": "number"}},
+          "size": {"type": "array", "minItems": 3, "maxItems": 3, "items": {"type": "number"}},
+          "yaw": {"type": "number"},
+          "ground": {"type": "boolean", "description": "Puts solid ground at the box's bottom. Use it for things that stood on the floor: the scan has a hole there."}
+        }
+      }
+    }
+  }
+}

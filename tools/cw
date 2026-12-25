@@ -1,0 +1,11 @@
+#!/usr/bin/env bash
+# Runs the map importer in its own virtual environment (.venv, made on first use).
+set -euo pipefail
+root=$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/.." && pwd)
+venv="$root/.venv"
+if ! cmp -s "$root/tools/requirements.txt" "$venv/.requirements"; then
+    env -u PYTHONPATH python3 -m venv "$venv"
+    env -u PYTHONPATH "$venv/bin/pip" install -q -r "$root/tools/requirements.txt" >&2
+    cp "$root/tools/requirements.txt" "$venv/.requirements"
+fi
+exec env PYTHONPATH="$root/tools" "$venv/bin/python" -m cwimport "$@"

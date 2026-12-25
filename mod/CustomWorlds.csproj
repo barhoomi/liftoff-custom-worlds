@@ -1,0 +1,28 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <ModName>CustomWorlds</ModName>
+    <!-- BepInEx GUID: chosen once, never change it (config file name and Harmony id derive from it). -->
+    <ModGuid>com.barhoomi.liftoff.customworlds</ModGuid>
+    <Version>0.4.0</Version>
+    <PathMap>$(MSBuildProjectDirectory)=/src</PathMap>  <!-- no names of folders on this computer in a public file -->
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <Authors>barhoomi</Authors>
+    <Description>Fly your own 3D maps and scans in Liftoff</Description>
+    <!-- Where liftoff-modkit lives. Override with -p:LiftoffModKitDir=... or env LIFTOFF_MODKIT_DIR. -->
+    <LiftoffModKitDir Condition="'$(LiftoffModKitDir)' == '' AND '$(LIFTOFF_MODKIT_DIR)' != ''">$(LIFTOFF_MODKIT_DIR)</LiftoffModKitDir>
+    <LiftoffModKitDir Condition="'$(LiftoffModKitDir)' == ''">$([System.IO.Path]::GetFullPath('$(MSBuildProjectDirectory)/../../liftoff-modkit'))</LiftoffModKitDir>
+  </PropertyGroup>
+
+  <!-- Compiled from unity/ by tools/build-shaders.sh. Inside the DLL, because mod managers copy only the DLL. -->
+  <ItemGroup>
+    <EmbeddedResource Include="Shaders/shaders.linux" LogicalName="shaders.linux" Condition="Exists('Shaders/shaders.linux')" />
+    <EmbeddedResource Include="Shaders/shaders.windows" LogicalName="shaders.windows" Condition="Exists('Shaders/shaders.windows')" />
+  </ItemGroup>
+
+  <!-- Targets netstandard2.1, references all game DLLs (compile-only), BepInEx + HarmonyX,
+       compiles the ModKit sources in, and generates ModInfo (Guid/Name/Version/GitSha).
+       It never writes into the game install: deploy explicitly with `lmk deploy`. -->
+  <Import Project="$(LiftoffModKitDir)/kit/LiftoffModKit.props" />
+
+</Project>

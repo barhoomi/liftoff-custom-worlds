@@ -1,0 +1,253 @@
+{
+  "_doc": "What this mod needs from the game's code. Check with: tools/test.sh, or lmk anchors mod/anchors.json. What it needs from the scene (root names) is in docs/how-it-works.md.",
+  "anchors": [
+    {
+      "name": "EnvironmentContainer.use (EnvironmentContainerPatch)",
+      "find": [
+        "--in",
+        "^EnvironmentContainer$",
+        "--kind",
+        "property",
+        "--name",
+        "^use$"
+      ],
+      "expect": 1
+    },
+    {
+      "name": "EnvironmentContainer.environments (Environments.AddTo)",
+      "find": [
+        "--in",
+        "^EnvironmentContainer$",
+        "--kind",
+        "field",
+        "--name",
+        "^environments$"
+      ],
+      "expect": 1
+    },
+    {
+      "name": "LevelInitSequence.RoutineInitialize(Level) (LevelSetup)",
+      "find": [
+        "--in",
+        "^LevelInitSequence$",
+        "--kind",
+        "method",
+        "--name",
+        "^RoutineInitialize$",
+        "--params",
+        "Level"
+      ],
+      "expect": 1
+    },
+    {
+      "name": "DroneSpawnPoint.ItemID (LevelSetup)",
+      "find": [
+        "--in",
+        "^DroneSpawnPoint$",
+        "--kind",
+        "property",
+        "--name",
+        "^ItemID$"
+      ],
+      "expect": 1
+    },
+    {
+      "name": "DroneObjectCollider.collisionMaterial (LevelSetup)",
+      "find": [
+        "--in",
+        "^DroneObjectCollider$",
+        "--kind",
+        "field",
+        "--name",
+        "^collisionMaterial$"
+      ],
+      "expect": 1
+    },
+    {
+      "name": "DroneCollisionMaterial.signalBlock (LevelSetup)",
+      "find": [
+        "--in",
+        "^DroneCollisionMaterial$",
+        "--kind",
+        "field",
+        "--name",
+        "^signalBlock$"
+      ],
+      "expect": 1
+    },
+    {
+      "name": "PhotonNetwork.CreateRoom (MultiplayerGuard)",
+      "find": [
+        "--asm",
+        "PhotonUnityNetworking",
+        "--in",
+        "^Photon\\.Pun\\.PhotonNetwork$",
+        "--kind",
+        "method",
+        "--name",
+        "^CreateRoom$"
+      ],
+      "expect": 1
+    },
+    {
+      "name": "Room.SetCustomProperties (MultiplayerGuard)",
+      "find": [
+        "--asm",
+        "PhotonRealtime",
+        "--in",
+        "^Photon\\.Realtime\\.Room$",
+        "--kind",
+        "method",
+        "--name",
+        "^SetCustomProperties$"
+      ],
+      "expect": 1
+    },
+    {
+      "name": "Environment.environmentDisplayName (Environments.Copy)",
+      "find": [
+        "--in",
+        "^Environment$",
+        "--kind",
+        "field",
+        "--name",
+        "^environmentDisplayName$"
+      ],
+      "expect": 1
+    },
+    {
+      "name": "Environment.localizedTextKey (Environments.Copy)",
+      "find": [
+        "--in",
+        "^Environment$",
+        "--kind",
+        "field",
+        "--name",
+        "^localizedTextKey$"
+      ],
+      "expect": 1
+    },
+    {
+      "name": "Environment.hasVisiblePlayer (Environments.Copy)",
+      "find": [
+        "--in",
+        "^Environment$",
+        "--kind",
+        "field",
+        "--name",
+        "^hasVisiblePlayer$"
+      ],
+      "expect": 1
+    },
+    {
+      "name": "Environment.showInMainMenu (Environments.Copy)",
+      "find": [
+        "--in",
+        "^Environment$",
+        "--kind",
+        "field",
+        "--name",
+        "^showInMainMenu$"
+      ],
+      "expect": 1
+    },
+    {
+      "name": "Environment.environmentVariants (Environments.Copy)",
+      "find": [
+        "--in",
+        "^Environment$",
+        "--kind",
+        "field",
+        "--name",
+        "^environmentVariants$"
+      ],
+      "expect": 1
+    },
+    {
+      "name": "EnvironmentVariant.slipstreamAssetRef (Environments.Copy)",
+      "find": [
+        "--in",
+        "^EnvironmentVariant$",
+        "--kind",
+        "field",
+        "--name",
+        "^slipstreamAssetRef$"
+      ],
+      "expect": 1
+    },
+    {
+      "name": "EnvironmentVariant.defaultTrack (Environments.Copy)",
+      "find": [
+        "--in",
+        "^EnvironmentVariant$",
+        "--kind",
+        "field",
+        "--name",
+        "^defaultTrack$"
+      ],
+      "expect": 1
+    },
+    {
+      "name": "EnvironmentContainer.GetEnvironment(string) (MultiplayerGuard)",
+      "find": [
+        "--in",
+        "^EnvironmentContainer$",
+        "--kind",
+        "method",
+        "--name",
+        "^GetEnvironment$",
+        "--params",
+        "string"
+      ],
+      "expect": 1
+    },
+    {
+      "name": "ContentSettingsPanel.GameSettingsValid (MultiplayerGuard)",
+      "find": [
+        "--in",
+        "^Liftoff\\.Multiplayer\\.GameSetup\\.ContentSettingsPanel$",
+        "--kind",
+        "method",
+        "--name",
+        "^GameSettingsValid$"
+      ],
+      "expect": 1
+    },
+    {
+      "name": "ContentSettingsPanel.GetInvalidSettingsReport (MultiplayerGuard)",
+      "find": [
+        "--in",
+        "^Liftoff\\.Multiplayer\\.GameSetup\\.ContentSettingsPanel$",
+        "--kind",
+        "method",
+        "--name",
+        "^GetInvalidSettingsReport$"
+      ],
+      "expect": 1
+    },
+    {
+      "name": "ContentSettingsPanel.selectedContentVerification (MultiplayerGuard)",
+      "find": [
+        "--in",
+        "^Liftoff\\.Multiplayer\\.GameSetup\\.ContentSettingsPanel$",
+        "--kind",
+        "field",
+        "--name",
+        "^selectedContentVerification$"
+      ],
+      "expect": 1
+    },
+    {
+      "name": "ContentSettingsPanel.SelectedEnvironment (MultiplayerGuard)",
+      "find": [
+        "--in",
+        "^Liftoff\\.Multiplayer\\.GameSetup\\.ContentSettingsPanel$",
+        "--kind",
+        "property",
+        "--name",
+        "^SelectedEnvironment$"
+      ],
+      "expect": 1
+    }
+  ]
+}

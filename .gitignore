@@ -1,0 +1,28 @@
+
+# Maps can be private scans; imported data never goes in git.
+/maps/
+# Packs hold maps, so they don't go in git either.
+/dist/
+/.venv/
+__pycache__/
+*.pyc
+
+# Unity makes these; unity/Assets/Runtime is a copy of mod/Runtime
+/unity/Library/
+/unity/Temp/
+/unity/Logs/
+/unity/UserSettings/
+/unity/Build/
+/unity/Assets/Runtime/
+/unity/Assets/Runtime.meta
+/unity/Assets/Test.unity*
+/unity/obj/
+/unity/*.csproj
+/unity/*.sln
+
+/unity/Test/obj/
+
+
+/tests/*/bin/
+/tests/*/obj/
+
