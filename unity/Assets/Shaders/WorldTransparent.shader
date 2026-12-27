@@ -21,8 +21,8 @@ Shader "CustomWorlds/WorldTransparent"
         Tags { "Queue" = "Transparent" "RenderType" = "Transparent" }
         Cull [_Cull]
         CGPROGRAM
-        #pragma surface surf Standard fullforwardshadows alpha:fade nolightmap nodynlightmap nodirlightmap
-        #pragma target 3.0
+        #pragma surface surf Finite fullforwardshadows alpha:fade nolightmap nodynlightmap nodirlightmap
+        #pragma target 3.5
         #include "WorldSurface.cginc"
         ENDCG
     }

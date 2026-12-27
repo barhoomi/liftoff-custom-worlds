@@ -67,6 +67,17 @@ public sealed class WorldTest : MonoBehaviour
     private IEnumerator Run()
     {
         QualitySettings.vSyncCount = 0;
+        if (System.Environment.GetEnvironmentVariable("LOWEST") == "1")
+        {
+            QualitySettings.pixelLightCount = 0;
+            QualitySettings.shadows = UnityEngine.ShadowQuality.Disable;
+            QualitySettings.globalTextureMipmapLimit = 1;
+            QualitySettings.anisotropicFiltering = AnisotropicFiltering.Disable;
+            QualitySettings.antiAliasing = 0;
+            QualitySettings.realtimeReflectionProbes = false;
+            QualitySettings.lodBias = 0.3f;
+            QualitySettings.maximumLODLevel = 1;
+        }
         Application.targetFrameRate = Mathf.RoundToInt((float)Screen.currentResolution.refreshRateRatio.value);    // As the game does. Uncapped, a laptop throttles.
         Time.fixedDeltaTime = 0.01f;
         _result.gpu = SystemInfo.graphicsDeviceName;
@@ -91,6 +102,10 @@ public sealed class WorldTest : MonoBehaviour
         _camera.backgroundColor = WorldInfo.Color(info.light.background);
 
         var shaders = WorldShaders.FromBundle(AssetBundle.LoadFromFile(Arg("-shaders")));
+        if (Environment.GetEnvironmentVariable("DETAIL") is string detail && detail != "") MapDetail.Use(int.Parse(detail), true);
+        MergedParts.Enabled = Environment.GetEnvironmentVariable("MERGE") != "0";
+        if (Environment.GetEnvironmentVariable("LEAVES") is string leaves && leaves != "") FarLeaves.Reach = float.Parse(leaves);
+        if (Environment.GetEnvironmentVariable("WIDE") is string wide && wide != "") (MergedParts.Light, MergedParts.Wide) = (int.Parse(wide.Split(',')[0]), float.Parse(wide.Split(',')[1]));
         var loader = new WorldLoader(info, shaders, Arg("-assets"));
         var load = loader.Load();
         var started = Time.realtimeSinceStartup;
@@ -120,6 +135,7 @@ public sealed class WorldTest : MonoBehaviour
         for (var i = 0; i < 60 * loader.Reflections.Probes.Length; i++) yield return null;   // They are taken one after another.
         Add("shiny things reflect the map", loader.Reflections.Probes.All(p => p.texture != null), $"{loader.Reflections.Probes.Length} pictures");
 
+        if (!MergedParts.Enabled) FloorMirror.Set(null, null);
         Add("the layout has no problems", loader.Assets.Problems.Count == 0, string.Join("; ", loader.Assets.Problems));
         if (Arg("-shots") != null)
         {
@@ -135,24 +151,29 @@ public sealed class WorldTest : MonoBehaviour
                     while (round.MoveNext()) yield return round.Current;
                     continue;
                 }
-                _camera.fieldOfView = n[6];
-                if (parts[0] == "speed")
+                if (parts[0] == "effects")
                 {
-                    // What the mirror in a glossy floor costs from here: frames as fast as they come, with it and without it.
-                    _camera.transform.SetPositionAndRotation(from, Quaternion.LookRotation(new Vector3(n[3], n[4], n[5]) - from));
-                    var usual = (FloorMirror.Detail, Application.targetFrameRate);
-                    var took = new float[2];
-                    Application.targetFrameRate = -1;
-                    for (var round = 0; round < 6; round++)
-                    {
-                        FloorMirror.Detail = round % 2 == 0 ? usual.Detail : 0;
-                        for (var f = 0; f < 20; f++) yield return null;
-                        var began = Time.realtimeSinceStartup;
-                        for (var f = 0; f < 150; f++) yield return null;
-                        took[round % 2] += (Time.realtimeSinceStartup - began) * 1000 / 450;
-                    }
-                    (FloorMirror.Detail, Application.targetFrameRate) = usual;
-                    Add("the mirror's cost", true, $"{took[0]:F2} ms a frame with it, {took[1]:F2} without");
+                    var effects = CheckEffects(n);
+                    while (effects.MoveNext()) yield return effects.Current;
+                    continue;
+                }
+                if (parts[0].StartsWith("broken"))
+                {
+                    var broken = CheckBroken(loader, parts[0], from, new Vector3(n[3], n[4], n[5]), n[6]);
+                    while (broken.MoveNext()) yield return broken.Current;
+                    continue;
+                }
+                if (parts[0].StartsWith("flight"))
+                {
+                    var flight = Flight(parts[0], n);
+                    while (flight.MoveNext()) yield return flight.Current;
+                    continue;
+                }
+                _camera.fieldOfView = n[6];
+                if (parts[0] == "speed" || parts[0] == "groups")
+                {
+                    var cost = Cost(loader, from, Quaternion.LookRotation(new Vector3(n[3], n[4], n[5]) - from), parts[0] == "groups");
+                    while (cost.MoveNext()) yield return cost.Current;
                     continue;
                 }
                 var picture = Picture(parts[0], from, Quaternion.LookRotation(new Vector3(n[3], n[4], n[5]) - from));
@@ -246,6 +267,7 @@ public sealed class WorldTest : MonoBehaviour
         frames.Sort();
         _result.frameMs = frames.Average();
         _result.frameMs99 = frames[(int)(frames.Count * 0.99f)];
+        CheckQuality();
         if (loader.Splats == null)
         {
             var pictures = Pictures.Count;
@@ -258,6 +280,108 @@ public sealed class WorldTest : MonoBehaviour
         _result.sortMs = loader.Splats.LastSortMilliseconds;
         _result.sorts = loader.Splats.Sorts - sortsBefore;
         Add("sorting keeps up", _result.sorts > 20, $"{_result.sorts} sorts in 6 s, last {_result.sortMs} ms");
+    }
+
+    /// <summary>The detail of a map goes with the quality preset, at once, as in mod/Plugin.cs, and stays when the player has chosen one.</summary>
+    private void CheckQuality()
+    {
+        var choice = LiftoffModKit.GraphicsChoice.Automatic;
+        var before = QualitySettings.GetQualityLevel();
+        var seen = new List<string>();
+        void Use() => MapDetail.Use((int)LiftoffModKit.GraphicsQuality.Resolve(choice), true);
+        using (LiftoffModKit.GraphicsQuality.OnChanged(Use))
+        {
+            QualitySettings.SetQualityLevel(5, true);
+            for (var i = 0; i < 6; i++) { QualitySettings.SetQualityLevel(i, true); seen.Add($"{MapDetail.Level}:{Shader.GetGlobalFloat("_FrostedPoints")}:{(FloorMirror.Detail > 0 ? "mirror" : "none")}"); }
+            choice = LiftoffModKit.GraphicsChoice.Medium;
+            QualitySettings.SetQualityLevel(0, true);
+            seen.Add($"{MapDetail.Level}");
+        }
+        choice = LiftoffModKit.GraphicsChoice.High;
+        QualitySettings.SetQualityLevel(5, true);
+        seen.Add($"{MapDetail.Level}");     // Nobody listens any more.
+        QualitySettings.SetQualityLevel(before, true);
+        MapDetail.Use(2, true);
+        var all = string.Join(" ", seen);
+        Add("the detail follows the quality preset", all == "0:8:none 0:8:none 1:16:mirror 1:16:mirror 2:32:mirror 2:32:mirror 1 1", all);
+    }
+
+    /// <summary>What a frame costs from here, at the size of a real screen but not shown: a hidden screen takes longer to copy a picture
+    /// than the card to draw it. "speed" compares with and without the mirror; "groups" also leaves out one kind of thing at a time.
+    /// The middle of several short rounds in turn, because other programs use the computer too.</summary>
+    private IEnumerator Cost(WorldLoader loader, Vector3 from, Quaternion turn, bool groups)
+    {
+        _camera.transform.SetPositionAndRotation(from, turn);
+        if (Environment.GetEnvironmentVariable("EFFECTS") == "1")
+        {
+            _camera.depthTextureMode = DepthTextureMode.Depth | DepthTextureMode.MotionVectors;
+            _camera.allowHDR = _camera.allowMSAA = false;
+            AddGameEffects();
+        }
+        for (var f = 0; f < 20; f++) yield return null;     // What is far away goes a little later.
+        var all = loader.Root.GetComponentsInChildren<Renderer>().Where(r => r.enabled).ToArray();
+        var far = all.Select(r => r.forceRenderingOff).ToArray();
+        string Asset(Renderer r) { var t = r.transform; while (t.parent != null && t.parent != loader.Root.transform) t = t.parent; return t.name; }
+        string Kind(Renderer r) => r.sharedMaterial.shader.name.Replace("CustomWorlds/World", "");
+        var outside = new HashSet<Renderer>(all.Where(r => Asset(r).StartsWith("surroundings-") || Asset(r).StartsWith("site-")));
+        var cases = new List<(string name, Func<Renderer, bool> hide, float mirror)> { ("all", _ => false, FloorMirror.Detail), ("no mirror", _ => false, 0) };
+        if (!groups) cases.AddRange(new (string, Func<Renderer, bool>, float)[] { ("low detail", _ => false, 0), ("medium detail", _ => false, 0), ("high detail", _ => false, 0), ("nothing", _ => true, 0) });
+        if (groups)
+            cases.AddRange(new (string, Func<Renderer, bool>, float)[]
+            {
+                ("no outside", r => outside.Contains(r), 0), ("no inside", r => !outside.Contains(r), 0), ("no small things (3 m)", r => r.bounds.size.magnitude < 3, 0),
+                ("no frosted glass", r => Kind(r) == "Frosted", 0), ("no clear glass", r => Kind(r) == "Transparent", 0), ("empty mirror", _ => false, FloorMirror.Detail), ("no leaves", r => Kind(r) == "Cutout", 0), ("nothing", _ => true, 0), ("no colliders", _ => false, 0),
+            });
+        var usual = (FloorMirror.Detail, Application.targetFrameRate);
+        var detail = MapDetail.Level;
+        Application.targetFrameRate = -1;
+        var size = new RenderTexture(2560, 1600, 24);
+        _camera.targetTexture = size;
+        // A graphics card with little to do slows down, and then less work takes as long as before. This keeps it busy; "nothing" is what it costs.
+        var load = new[] { new RenderTexture(2560, 1600, 0, RenderTextureFormat.ARGBHalf), new RenderTexture(2560, 1600, 0, RenderTextureFormat.ARGBHalf) };
+        void Load() { for (var i = 0; i < 60; i++) Graphics.Blit(load[i % 2], load[1 - i % 2]); }
+        var counters = new[] { "Draw Calls Count", "Batches Count", "SetPass Calls Count", "Triangles Count" }.Select(c => Unity.Profiling.ProfilerRecorder.StartNew(Unity.Profiling.ProfilerCategory.Render, c)).ToArray();
+        var took = cases.Select(_ => new[] { new List<double>(), new List<double>(), new List<double>(), new List<double>() }).ToArray();
+        var counts = new long[cases.Count][];
+        var one = new FrameTiming[1];
+        for (var round = 0; round < (groups ? 5 : 8); round++)
+            for (var c = 0; c < cases.Count; c++)
+            {
+                for (var i = 0; i < all.Length; i++) all[i].forceRenderingOff = far[i] || cases[c].hide(all[i]);
+                if (cases[c].name == "no colliders") foreach (var k in loader.Colliders) k.enabled = false;
+                var level = Array.IndexOf(new[] { "low detail", "medium detail", "high detail" }, cases[c].name);
+                MapDetail.Use(level < 0 ? detail : level, true);
+                if (level < 0) FloorMirror.Detail = cases[c].mirror;
+                FloorMirror.Empty = cases[c].name == "empty mirror";
+                for (var f = 0; f < 30; f++) { Load(); yield return null; }
+                var began = Time.realtimeSinceStartupAsDouble;
+                var sums = new double[3];
+                var got = 0;
+                const int frames = 50;
+                for (var f = 0; f < frames; f++)
+                {
+                    Load();
+                    FrameTimingManager.CaptureFrameTimings();
+                    if (FrameTimingManager.GetLatestTimings(1, one) == 1) { sums[0] += one[0].cpuMainThreadFrameTime; sums[1] += one[0].cpuRenderThreadFrameTime; sums[2] += one[0].gpuFrameTime; got++; }
+                    yield return null;
+                }
+                took[c][0].Add((Time.realtimeSinceStartupAsDouble - began) * 1000 / frames);
+                for (var i = 0; i < 3; i++) if (got > 0) took[c][i + 1].Add(sums[i] / got);
+                counts[c] = counters.Select(k => k.Valid ? k.LastValue : -1).ToArray();
+                foreach (var k in loader.Colliders) k.enabled = true;
+            }
+        for (var i = 0; i < all.Length; i++) all[i].forceRenderingOff = far[i];
+        foreach (var k in counters) k.Dispose();
+        MapDetail.Use(detail, true);
+        (FloorMirror.Detail, Application.targetFrameRate) = usual;
+        DestroyImmediate(load[0]); DestroyImmediate(load[1]);
+        FloorMirror.Empty = false;
+        _camera.targetTexture = null;
+        Destroy(size);
+        string Middle(List<double> a) { if (a.Count == 0) return "?"; a.Sort(); return a[a.Count / 2].ToString("F2", System.Globalization.CultureInfo.InvariantCulture); }
+        for (var c = 0; c < cases.Count; c++)
+            Add($"cost {from.x:F0} {from.y:F0} {from.z:F0}: {cases[c].name}", true, $"{Middle(took[c][0])} ms a frame; main thread {Middle(took[c][1])}, render thread {Middle(took[c][2])}, graphics card {Middle(took[c][3])}; "
+                + $"{counts[c][0]} draw calls, {counts[c][1]} batches, {counts[c][2]} material changes, {counts[c][3] / 1000} thousand triangles; {all.Length} surfaces, {GC.GetTotalMemory(false) >> 20} MB of objects");
     }
 
     /// <summary>The sky and fog of tools/tests/fixtures.py: every direction has its colour, and far ground takes the fog's.</summary>
@@ -305,6 +429,235 @@ public sealed class WorldTest : MonoBehaviour
             if (Mathf.Abs(c.r - want.r) + Mathf.Abs(c.g - want.g) + Mathf.Abs(c.b - want.b) > 0.6f) wrong = $"frame {film.Frame} looks {c}";
         }
         Add("a film plays in order", seen.Count == 4 && wrong == "", $"{seen.Count} of 4 frames seen; {wrong}");
+    }
+
+    /// <summary>The game's motion blur and corner shading read pictures of depth, movement and direction that Unity draws for its camera.
+    /// Drawing a mirror in between must not change them: "effects,x,y,z,to x,y,z,field of view".</summary>
+    private IEnumerator CheckEffects(float[] n)
+    {
+        var names = new[] { "_CameraDepthTexture", "_CameraMotionVectorsTexture", "_CameraDepthNormalsTexture" };
+        int w = Screen.width / 4, h = Screen.height / 4;
+        var into = names.Select(_ => new RenderTexture(w, h, 0, RenderTextureFormat.ARGBFloat, RenderTextureReadWrite.Linear) { filterMode = FilterMode.Point }).ToArray();
+        foreach (var t in into) t.Create();
+        var missing = "";
+        Camera.CameraCallback look = c =>
+        {
+            if (c != _camera) return;
+            for (var i = 0; i < names.Length; i++)
+            {
+                var t = Shader.GetGlobalTexture(names[i]);
+                if (t == null) missing = names[i]; else Graphics.Blit(t, into[i]);
+            }
+        };
+        Camera.onPostRender += look;
+        _camera.depthTextureMode = DepthTextureMode.Depth | DepthTextureMode.MotionVectors | DepthTextureMode.DepthNormals;
+        _camera.allowHDR = false;
+        _camera.fieldOfView = n[6];
+        Vector3 a = new Vector3(n[0], n[1], n[2]), b = new Vector3(n[3], n[4], n[5]);
+        var usual = FloorMirror.Detail;
+        var seen = new Color[2][][];
+        for (var round = 0; round < 2; round++)
+        {
+            FloorMirror.Detail = round == 0 ? 0 : usual;
+            for (var i = 0; i < 12; i++)
+            {
+                _camera.transform.SetPositionAndRotation(Vector3.Lerp(a, b, i / 60f), Quaternion.LookRotation(b - a) * Quaternion.Euler(0, i * 0.7f, i));
+                yield return new WaitForEndOfFrame();
+            }
+            seen[round] = into.Select((t, k) =>
+            {
+                var copy = new Texture2D(w, h, TextureFormat.RGBAFloat, false, true);
+                RenderTexture.active = t;
+                copy.ReadPixels(new Rect(0, 0, w, h), 0, 0);
+                RenderTexture.active = null;
+                return copy.GetPixels();
+            }).ToArray();
+        }
+        for (var k = 0; k < names.Length; k++)
+        {
+            float most = 0, size = 0; var off = 0;
+            for (var i = 0; i < w * h; i++)
+            {
+                Color x = seen[0][k][i], y = seen[1][k][i];
+                var d = Mathf.Max(Mathf.Abs(x.r - y.r), Mathf.Abs(x.g - y.g));
+                most = Mathf.Max(most, d); size = Mathf.Max(size, Mathf.Max(Mathf.Abs(x.r), Mathf.Abs(x.g)));
+                if (d > 0.002f) off++;
+            }
+            Add("the mirror leaves " + names[k] + " alone", off < w * h / 1000, $"{100f * off / (w * h):F2} % differ, at most {most:F4}; largest value {size:F4}");
+        }
+        FloorMirror.Detail = usual;
+        Camera.onPostRender -= look;
+        Add("the effects' pictures were there to compare", missing == "", missing);
+        _camera.allowHDR = true;
+        _camera.depthTextureMode = DepthTextureMode.None;
+    }
+
+    /// <summary>The screen effects The Drawing Board's flight camera has, which custom maps get too: motion blur, bloom and corner shading, with the
+    /// numbers in the game's files. Only in a player that has Unity's open Post Processing v1 (EFFECTS=1), which the game uses.</summary>
+    private void AddGameEffects()
+    {
+        var type = Type.GetType("UnityEngine.PostProcessing.PostProcessingBehaviour, Assembly-CSharp");
+        if (System.Environment.GetEnvironmentVariable("EFFECTS") != "1" || type == null || _camera.GetComponent(type) != null) return;
+        var profile = ScriptableObject.CreateInstance(type.Assembly.GetType("UnityEngine.PostProcessing.PostProcessingProfile"));
+        void Set(string model, params (string, object)[] values)
+        {
+            var m = profile.GetType().GetField(model).GetValue(profile);
+            var settings = m.GetType().GetProperty("settings");
+            var v = settings.GetValue(m);
+            foreach (var (path, value) in values)
+            {
+                var names = path.Split('.');
+                if (names.Length == 1) v.GetType().GetField(path).SetValue(v, value);
+                else
+                {
+                    var inner = v.GetType().GetField(names[0]).GetValue(v);
+                    inner.GetType().GetField(names[1]).SetValue(inner, value);
+                    v.GetType().GetField(names[0]).SetValue(v, inner);
+                }
+            }
+            settings.SetValue(m, v);
+            m.GetType().GetProperty("enabled").SetValue(m, true);
+        }
+        Set("motionBlur", ("shutterAngle", 300f), ("sampleCount", 10), ("frameBlending", 0.1f));
+        Set("ambientOcclusion", ("intensity", 1f), ("radius", 2f), ("downsampling", true));
+        Set("bloom", ("bloom.threshold", 0.7f), ("bloom.intensity", 0.5f));
+        type.GetField("profile").SetValue(_camera.gameObject.AddComponent(type), profile);
+        Add("the game's screen effects are on", true);
+    }
+
+    /// <summary>Frames from a flight: "flight,x,y,z,to x,y,z,field of view,nose down,bank,frames". Every fourth frame is saved,
+    /// without loss when "exact" is in the name.</summary>
+    private IEnumerator Flight(string name, float[] n)
+    {
+        // As the game's flight camera (its files, 2026-12-26), and with LOWEST=1 as the game's lowest preset.
+        _camera.depthTextureMode = DepthTextureMode.Depth | DepthTextureMode.MotionVectors;
+        _camera.allowHDR = false;
+        _camera.allowMSAA = false;
+        _camera.fieldOfView = n[6];
+        AddGameEffects();
+        Vector3 a = new Vector3(n[0], n[1], n[2]), b = new Vector3(n[3], n[4], n[5]);
+        var frames = (int)n[9];
+        for (var i = 0; i < frames; i++)
+        {
+            var t = i / (frames - 1f);
+            _camera.transform.SetPositionAndRotation(Vector3.Lerp(a, b, t), Quaternion.LookRotation(b - a) * Quaternion.Euler(n[7], 0, Mathf.Sin(t * 9) * n[8]));
+            yield return new WaitForEndOfFrame();
+            if (i % 4 == 0)
+            {
+                var picture = ScreenCapture.CaptureScreenshotAsTexture();
+                File.WriteAllBytes(Path.Combine(Arg("-out"), $"{name}-{i / 4:000}." + (name.Contains("exact") ? "png" : "jpg")), name.Contains("exact") ? picture.EncodeToPNG() : picture.EncodeToJPG(88));
+                Destroy(picture);
+            }
+        }
+        _camera.allowHDR = _camera.allowMSAA = true;
+        _camera.depthTextureMode = DepthTextureMode.None;
+    }
+
+    /// <summary>Looks for points that aren't a number, from many places on a line and in all directions: "broken,x,y,z,to x,y,z,field of view".
+    /// One such point is enough for a black square, because the smaller copies of the floor's mirror picture and the game's bloom spread it.
+    /// Says which surface draws it.</summary>
+    private IEnumerator CheckBroken(WorldLoader loader, string name, Vector3 a, Vector3 b, float view)
+    {
+        const int places = 45;
+        var target = new RenderTexture(1600, 1000, 24, RenderTextureFormat.ARGBHalf, RenderTextureReadWrite.Linear);
+        _camera.targetTexture = target;
+        _camera.enabled = false;
+        _camera.allowHDR = true;
+        _camera.fieldOfView = view;
+        var all = loader.Root.GetComponentsInChildren<Renderer>().Where(r => r.enabled).ToArray();
+        int inView = 0, inMirror = 0, mirrors = 0;
+        var brightest = 0f;
+        var guilty = new Dictionary<string, int>();
+        // "broken-made" puts a ball without directions in front of the camera, as a badly made model or a thing of the game would.
+        GameObject ball = null;
+        if (name.Contains("made"))
+        {
+            ball = GameObject.CreatePrimitive(PrimitiveType.Sphere);
+            var shape = Instantiate(ball.GetComponent<MeshFilter>().sharedMesh);
+            shape.normals = new Vector3[shape.vertexCount];
+            ball.GetComponent<MeshFilter>().sharedMesh = shape;
+            ball.GetComponent<Renderer>().material = new Material(loader.Shaders.Flat);
+            // The mirror's own cleaning, for what the game's shaders draw.
+            var bad = new Texture2D(8, 8, TextureFormat.RGBAFloat, false, true) { filterMode = FilterMode.Point };
+            bad.SetPixels(Enumerable.Range(0, 64).Select(i => i % 4 == 0 ? new Color(float.NaN, 1, 1) : i % 4 == 1 ? new Color(1, float.PositiveInfinity, 1) : new Color(.25f, .5f, 7)).ToArray());
+            bad.Apply();
+            var plain = new RenderTexture(8, 8, 0, RenderTextureFormat.ARGBHalf, RenderTextureReadWrite.Linear);
+            var cleaned = new RenderTexture(plain);
+            Graphics.Blit(bad, plain);
+            Graphics.Blit(plain, cleaned, new Material(loader.Shaders.MirrorClean));
+            int before = Broken(plain, out _, out _), after = Broken(cleaned, out _, out var most);
+            Add("a mirror picture is cleaned", before == 32 && after == 0 && Mathf.Abs(most - 7) < .01f, $"{before} broken numbers before, {after} after, brightest {most}");
+        }
+        for (var i = 0; i < places; i++)
+        {
+            _camera.transform.SetPositionAndRotation(Vector3.Lerp(a, b, i / (places - 1f)), Quaternion.Euler(8 + 14 * Mathf.Sin(i * 1.7f), i * 137.5f, 12 * Mathf.Sin(i * 0.9f)));
+            if (ball != null) ball.transform.position = _camera.transform.position + Vector3.Scale(_camera.transform.forward, new Vector3(2, 0, 2)) + Vector3.up * .3f;
+            yield return null;      // A mirror is drawn once a frame.
+            var drawn = FloorMirror.Drawn;
+            _camera.Render();
+            var main = Broken(target, out var at, out _);
+            var mirror = FloorMirror.Drawn > drawn ? Shader.GetGlobalTexture("_MirrorPicture") as RenderTexture : null;
+            var below = 0;
+            var spot = Vector2.zero;
+            if (mirror != null) { mirrors++; below = Broken(mirror, out spot, out var most); brightest = Mathf.Max(brightest, most); }
+            if (main > 0) inView++;
+            if (below > 0) inMirror++;
+            if ((main > 0 || below > 0) && guilty.Values.Sum() < 12)
+            {
+                // Leave out one surface at a time of those in the point's direction, until the point is a number again.
+                var ray = main > 0 ? _camera.ViewportPointToRay(at) : _camera.ViewportPointToRay(new Vector2(spot.x, spot.y));
+                var found = "unknown";
+                foreach (var r in all)
+                {
+                    if (main > 0 && !r.bounds.IntersectRay(ray) || r.forceRenderingOff) continue;
+                    if (main == 0 && r.GetComponent<FloorMirror>() != null) continue;
+                    r.forceRenderingOff = true;
+                    if (main == 0) yield return null;
+                    _camera.Render();
+                    var left = Broken(main > 0 ? target : mirror, out _, out _);
+                    r.forceRenderingOff = false;
+                    if (left >= (main > 0 ? main : below)) continue;
+                    var t = r.transform;
+                    while (t.parent != null && t.parent != loader.Root.transform) t = t.parent;
+                    found = $"{t.name}/{r.name} ({r.sharedMaterial.name}, {r.sharedMaterial.shader.name.Replace("CustomWorlds/", "")})";
+                    break;
+                }
+                found = (main > 0 ? "seen: " : "in the mirror: ") + found;
+                guilty[found] = guilty.TryGetValue(found, out var times) ? times + 1 : 1;
+            }
+        }
+        _camera.enabled = true;
+        _camera.targetTexture = null;
+        Destroy(target);
+        if (ball != null) Destroy(ball);
+        Add($"every point is a number: {name}", inView == 0 && inMirror == 0, $"{inView} of {places} views and {inMirror} of {mirrors} mirror pictures have broken points; brightest in a mirror {brightest:F0}; "
+            + string.Join("; ", guilty.OrderByDescending(g => g.Value).Select(g => $"{g.Value}x {g.Key}")));
+    }
+
+    /// <summary>How many points of a picture aren't a number or are endless, and where the first one is, from 0 to 1.</summary>
+    private static int Broken(RenderTexture picture, out Vector2 first, out float brightest)
+    {
+        var before = RenderTexture.active;
+        RenderTexture.active = picture;
+        var copy = new Texture2D(picture.width, picture.height, TextureFormat.RGBAFloat, false, true);
+        copy.ReadPixels(new Rect(0, 0, picture.width, picture.height), 0, 0, false);
+        RenderTexture.active = before;
+        var numbers = copy.GetRawTextureData<float>().ToArray();
+        Destroy(copy);
+        first = Vector2.zero;
+        brightest = 0;
+        var count = 0;
+        for (var i = 0; i < numbers.Length; i++)
+        {
+            var v = numbers[i];
+            if (i % 4 == 3) continue;
+            if (!(v < 65000 && v > -65000))
+            {
+                if (count++ == 0) first = new Vector2((i / 4 % picture.width + .5f) / picture.width, (i / 4 / picture.width + .5f) / picture.height);
+            }
+            else if (v > brightest) brightest = v;
+        }
+        return count;
     }
 
     /// <summary>A post on a glossy floor must show upside down in it, right under itself, and only while mirrors are on.</summary>
@@ -401,6 +754,10 @@ public sealed class WorldTest : MonoBehaviour
 
     private void CheckLayout(WorldLoader loader)
     {
+        // Each surface of an asset shows once: by itself, or in a merged one.
+        var off = loader.Assets.GetComponentsInChildren<MeshRenderer>().Count(r => !r.enabled && r.transform.parent.name != "Merged");
+        var together = loader.Assets.Merged;
+        Add("every surface is drawn once", off == together.Surfaces, $"{off} switched off; {together.Surfaces} drawn together as {together.As}");
         UnityEngine.Physics.SyncTransforms();
         var layout = loader.Assets.Layout;
         foreach (var places in layout.Place.GroupBy(p => p.Asset))
@@ -431,6 +788,20 @@ public sealed class WorldTest : MonoBehaviour
         Bounds seen = post.GetComponentInChildren<MeshRenderer>().bounds, solid = post.GetComponentInChildren<MeshCollider>().bounds;
         Add("a .glb is the right way round", (seen.center - new Vector3(0.75f, 0.5f, -0.5f)).magnitude < 1e-3f && (seen.size - new Vector3(0.2f, 1, 0.4f)).magnitude < 1e-3f
             && (solid.size - new Vector3(0.4f, 1.2f, 0.6f)).magnitude < 1e-3f, $"seen {seen}, solid {solid}");
+        var tiles = post.GetComponentsInChildren<MeshRenderer>().Where(r => r.sharedMaterial.name == "wide").ToArray();
+        Add("pieces of something wide stay apart", tiles.Length == 2 && tiles.All(r => r.bounds.size.magnitude < 2), $"{tiles.Length} surfaces, the largest {tiles.Select(r => r.bounds.size.magnitude).DefaultIfEmpty().Max():F1} m");
+        if (tiles.Length == 2)
+        {
+            _camera.transform.position = tiles[0].bounds.center;
+            var reach = FarLeaves.Reach;
+            FarLeaves.Reach = 40;
+            var leaves = new FarLeaves(tiles, loader.Shaders);
+            leaves.Look(false);
+            var without = !tiles[0].forceRenderingOff && tiles[1].forceRenderingOff;
+            leaves.Look(true);
+            FarLeaves.Reach = reach;
+            Add("leaves far away are left out, but not of reflections", without && tiles.All(t => !t.forceRenderingOff), $"left out {without}");
+        }
         var hit = UnityEngine.Physics.Raycast(new Vector3(0.75f, 0.5f, 1), Vector3.back, out var at, 3);
         Add("its surfaces face outwards", hit && Mathf.Abs(at.point.z + 0.2f) < 1e-3f, hit ? at.point.ToString("F3") : "nothing hit");
     }
@@ -475,8 +846,9 @@ public sealed class WorldTest : MonoBehaviour
         {
             var from = Time.realtimeSinceStartup;
             slowest = 0;
-            // Bringing a whole layout back reads every asset again, so a large map needs as long as it did to load.
-            while (assets.Reloads < reloads && Time.realtimeSinceStartup - from < Mathf.Max(25, _result.loadSeconds * 2)) { yield return null; slowest = Mathf.Max(slowest, Time.unscaledDeltaTime); }
+            // Bringing a whole layout back reads every asset again, and a running map does one step per frame to stay smooth: a large
+            // map needs far longer than it did to load (Dronehub about 50 s).
+            while (assets.Reloads < reloads && Time.realtimeSinceStartup - from < 120) { yield return null; slowest = Mathf.Max(slowest, Time.unscaledDeltaTime); }
             took = Time.realtimeSinceStartup - from;
             yield return null;
         }

@@ -110,6 +110,12 @@ def asset(folder, height=1.0):
                              visual=TextureVisuals([[.05, .55], [.45, .55], [.45, .95], [.05, .95]],
                                                    material=PBRMaterial(name="film", baseColorFactor=[0, 0, 0, 255], emissiveTexture=film, emissiveFactor=[1, 1, 1], doubleSided=True)))
     scene.add_geometry(screen, node_name="screen")
+    # Two pieces of something wide, high up: one material, but they must stay two surfaces. Drawn as leaves are.
+    wide = PBRMaterial(name="wide", baseColorFactor=[30, 30, 220, 255], metallicFactor=0, roughnessFactor=1, alphaMode="MASK", alphaCutoff=.5)
+    for i in range(2):
+        piece = trimesh.creation.box([1, 1, 1])
+        piece.visual = TextureVisuals(np.zeros((len(piece.vertices), 2)), material=wide)
+        scene.add_geometry(piece, node_name=f"tile 100 {i} 0", transform=move([i * 100, 60 * height, 0]))
     os.makedirs(os.path.join(folder, "source"), exist_ok=True)
     def film_numbers(tree):
         for m in tree["materials"]:

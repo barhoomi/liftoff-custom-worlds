@@ -38,17 +38,28 @@ namespace CustomWorlds
         private GameObject _scan;
         private readonly Model _model = new Model();
 
-        public WorldLoader(WorldInfo info, WorldShaders shaders, string assetsDir = null) { Info = info; Shaders = shaders; AssetsDir = assetsDir; }
+        public WorldLoader(WorldInfo info, WorldShaders shaders, string assetsDir = null) { Info = info; Shaders = shaders; AssetsDir = assetsDir; FloorMirror.Clean = shaders.MirrorClean; }
+
+        /// <summary>
+        /// What a step of loading yields when it could go on at once; null means it waits for something. While a map loads, many such
+        /// steps share a frame. In a running map (live reload) Unity treats it like null, so there each one waits for the next frame.
+        /// </summary>
+        internal static readonly object MayGoOn = new object();
+        /// <summary>How long loading may keep a frame, in milliseconds: the loading screen still moves, and little time goes to drawing it.</summary>
+        private const int FrameShare = 40;
 
         /// <summary>Run as a coroutine, or by calling MoveNext until it ends. Never throws: look at Error afterwards.</summary>
         public IEnumerator Load()
         {
             var steps = Steps();
+            var frame = System.Diagnostics.Stopwatch.StartNew();
             while (true)
             {
                 try { if (!steps.MoveNext()) break; }
                 catch (Exception e) { Error = e is AggregateException a && a.InnerException != null ? a.InnerException : e; break; }
-                yield return steps.Current;
+                if (steps.Current == MayGoOn && frame.ElapsedMilliseconds < FrameShare) continue;
+                yield return null;
+                frame.Restart();
             }
             if (Error != null) Destroy();
             Done = true;
@@ -97,6 +108,15 @@ namespace CustomWorlds
             var sky = Sky.Load(Info, Shaders);
             while (sky.MoveNext()) yield return sky.Current;
             Reflections = Reflections.Create(Root.transform, Info);
+            KnowRooms();
+        }
+
+        /// <summary>Tells the floors' mirrors what stands where, and which leaves there are. Called again when something changes.</summary>
+        internal void KnowRooms()
+        {
+            var all = Root.GetComponentsInChildren<MeshRenderer>();
+            FloorMirror.Set(Array.ConvertAll(Info.reflections, r => r.Bounds), all);
+            Assets.Know(all);
         }
 
         /// <summary>

@@ -248,6 +248,20 @@
         "^SelectedEnvironment$"
       ],
       "expect": 1
+    },
+    {
+      "name": "RCSignal.GetSignalStrengthAtPosition(Vector3) (SignalLoss)",
+      "find": [
+        "--in",
+        "^RCSignal$",
+        "--kind",
+        "method",
+        "--name",
+        "^GetSignalStrengthAtPosition$",
+        "--params",
+        "Vector3"
+      ],
+      "expect": 1
     }
   ]
 }

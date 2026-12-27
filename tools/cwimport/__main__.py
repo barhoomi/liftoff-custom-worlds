@@ -18,7 +18,7 @@ GAMES = ["~/.steam/debian-installation/steamapps/common/Liftoff", "~/.steam/stea
          "~/.local/share/Steam/steamapps/common/Liftoff", "C:/Program Files (x86)/Steam/steamapps/common/Liftoff"]
 
 LAYOUT = "layout.json"
-LIBRARY = os.path.join(os.path.dirname(ROOT), "liftoff-assets", "assets")
+LIBRARY = os.path.join(os.path.dirname(ROOT), "liftoff-custom-maps", "assets")
 LMK = os.path.join(os.path.dirname(ROOT), "liftoff-modkit", "bin", "lmk")
 MOD_PACK = "custom-worlds"  # The pack id of this mod; map packs require it.
 

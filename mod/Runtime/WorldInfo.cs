@@ -23,6 +23,8 @@ namespace CustomWorlds
         public SkyInfo sky;
         /// <summary>Null when the map has none.</summary>
         public FogInfo fog;
+        /// <summary>Where the radio signal ends. Null when the map has none: then it reaches everywhere.</summary>
+        public SignalEdge signal;
 
         public string Folder;
         public string EnvironmentId => IdPrefix + id;
@@ -75,6 +77,11 @@ namespace CustomWorlds
             };
             if (json.Has("sky")) { var sky = json["sky"]; info.sky = new SkyInfo { file = sky["file"].Text, turn = sky["turn"].Float, strength = sky["strength"].Float }; }
             if (json.Has("fog")) { var fog = json["fog"]; info.fog = new FogInfo { color = fog["color"].Floats(3), density = fog["density"].Float }; }
+            if (json.Has("signal"))
+            {
+                var signal = json["signal"];
+                info.signal = new SignalEdge(Array.ConvertAll(signal["outline"].Items, c => c.Floats(2)), signal["top"].Float, signal["fade"].Float);
+            }
             if (!IsPlainId(info.id)) throw new InvalidDataException("id must be made of a-z, 0-9 and -");
             if (info.visuals.Length == 0) throw new InvalidDataException("the map has nothing to show (visuals is empty)");
             info.Folder = Path.GetFullPath(folder);

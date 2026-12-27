@@ -12,6 +12,11 @@ A map with several rooms should list them in `reflections`, one box (`min`, `max
 picture taken from the middle of its box, so nothing may stand there. Without the list there is one picture from the middle of
 `bounds`, which in a building can be inside a wall. The mod's first versions ignore the field.
 
+`signal` (mod 0.6.0 or newer) ends the map without a wall: `{"outline": [[x, z], ...], "top": 60, "fade": 80}`. The radio signal is full
+inside the outline and below `top`, and is gone `fade` metres outside; the game shows its own picture noise and signal warning. The drone
+can still be flown there, as in the game's own levels, and a player who switched picture noise off sees only the warning. So keep solid
+walls well beyond the point where the signal is gone. Older versions of the mod ignore the field.
+
 Two pictures are optional and lie in the map's folder, for the game's menus (mod 0.4.0 or newer): `preview.jpg`, 16:9, for the level's
 card and backgrounds, and `panorama.jpg`, six squares side by side (right, left, up, down, front, back), for what stands round the drone
 when you choose one. Without them the game shows The Drawing Board's. `tools/test-world.sh` takes both with

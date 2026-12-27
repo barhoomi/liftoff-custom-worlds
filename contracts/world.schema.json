@@ -59,6 +59,15 @@
         "strength": {"type": "number", "minimum": 0}
       }
     },
+    "signal": {
+      "type": "object", "additionalProperties": false, "required": ["outline", "top", "fade"],
+      "description": "Optional. Where the radio signal ends: full inside the outline and below top, gone fade metres outside. The game then shows its own picture noise.",
+      "properties": {
+        "outline": {"type": "array", "minItems": 3, "description": "Corners [x, z] seen from above, in order.", "items": {"type": "array", "minItems": 2, "maxItems": 2, "items": {"type": "number"}}},
+        "top": {"type": "number", "description": "Height in metres up to which the signal is full."},
+        "fade": {"type": "number", "exclusiveMinimum": 0}
+      }
+    },
     "fog": {
       "type": "object", "additionalProperties": false, "required": ["color", "density"],
       "description": "Optional. Exponential squared fog, as in the game's levels: at distance d, exp(-(density d)^2) of a thing still shows.",

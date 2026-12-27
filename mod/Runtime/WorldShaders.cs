@@ -7,7 +7,7 @@ namespace CustomWorlds
     /// <summary>The mod's shaders, compiled by unity/ and embedded in the DLL.</summary>
     public sealed class WorldShaders
     {
-        public Shader Splats, Opaque, Cutout, Transparent, Frosted, Glossy, Sky;
+        public Shader Splats, Opaque, Flat, Cutout, Transparent, Frosted, Glossy, Sky, MirrorClean;
 
         /// <summary>Main thread only. Throws when the shaders don't work on this computer.</summary>
         public static WorldShaders FromBundle(AssetBundle bundle)
@@ -15,9 +15,10 @@ namespace CustomWorlds
             if (bundle == null) throw new InvalidDataException("the shader bundle could not be opened");
             return new WorldShaders
             {
-                Splats = Load(bundle, "Splats"), Opaque = Load(bundle, "WorldOpaque"),
+                Splats = Load(bundle, "Splats"), Opaque = Load(bundle, "WorldOpaque"), Flat = Load(bundle, "WorldFlat"),
                 Cutout = Load(bundle, "WorldCutout"), Transparent = Load(bundle, "WorldTransparent"),
                 Frosted = Load(bundle, "WorldFrosted"), Glossy = Load(bundle, "WorldGlossy"), Sky = Load(bundle, "WorldSky"),
+                MirrorClean = Load(bundle, "MirrorClean"),
             };
         }
 

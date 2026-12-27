@@ -4,7 +4,7 @@
     <ModName>CustomWorlds</ModName>
     <!-- BepInEx GUID: chosen once, never change it (config file name and Harmony id derive from it). -->
     <ModGuid>com.barhoomi.liftoff.customworlds</ModGuid>
-    <Version>0.4.0</Version>
+    <Version>0.7.0</Version>
     <PathMap>$(MSBuildProjectDirectory)=/src</PathMap>  <!-- no names of folders on this computer in a public file -->
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <Authors>barhoomi</Authors>

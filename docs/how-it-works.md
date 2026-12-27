@@ -24,7 +24,8 @@ The sky, fog, sun, ambient light and background come from `world.json`. The sky 
 squared, as in the game's own levels (looked up in their files, 2026-12-24: skyboxes of six 1024 px pictures, or HDR
 cube maps of 2048 or 4096 px). Colliders get the game's own
 `DroneObjectCollider` with the host floor's surface, so crashes sound and hurt as usual. That surface's radio blocking is
-switched off: with it, the signal would drop at every wall.
+switched off: with it, the signal would drop at every wall. Where a map's `signal` says so, `SignalLoss` lets the signal fade outside an
+outline, so that a map can end without an invisible wall in the way.
 
 If loading fails, The Drawing Board's floor comes back, a message says why, and the log has the details.
 
@@ -69,6 +70,61 @@ An asset can glow but doesn't light anything, and nothing casts light or shadow 
 
 A gate placed by the layout is scenery. A race's checkpoints belong to Liftoff's own track items.
 
+## Loading time
+
+Unity makes meshes and pictures on the main thread only, so a map loads in small steps. A step yields `WorldLoader.MayGoOn` when the
+next one could follow at once, and `null` when it waits for another thread. `WorldLoader.Load` puts steps together until 40 ms of a
+frame are used. With one step per frame, as it was until 0.6.1, Dronehub's 1,146 materials alone took over 20 s of waiting at 60 frames
+a second. In a running map (live reload) each step still waits for the next frame, so that flying stays smooth.
+
+Reading models, hashing their pictures, preparing collisions and putting merged shapes together happens on other threads, a few pieces
+ahead (`Ahead`). How far ahead is limited by size as well as by processors, because what is ready waits in memory. Assets are still
+placed in the layout's order. In the test player Dronehub went from 48 s to 12 s and the campus from 28 s to 10 s (2026-12-27). Most of
+what is left is Unity decoding pictures and compressing the large ones, about 11 s of Dronehub's.
+
+## Frame time
+
+What a frame costs depends on how many surfaces are drawn, far more than on triangles. Dronehub's 230 assets have 1,600 surfaces,
+most of them small parts without a picture. Each is work for the processor, again in the floor's mirror, and again in the pictures
+of depth and direction that the game's screen effects need.
+
+- `MergedParts` makes one mesh of small surfaces (up to 16 m) that look the same and stand near each other in the same room, when
+  the map has loaded. Surfaces without a picture all count as looking the same: colour, metal and smoothness go into the vertices, and
+  `WorldFlat.shader` draws them. The originals stay, switched off. When an asset is saved, or moved in the layout, the meshes it is
+  part of come apart again and it is shown on its own until the map is loaded again.
+- Rooms are the boxes under `reflections` in `world.json`. A map without them is merged too, but loses the next two savings.
+- Outside, wider surfaces with fewer than 10,000 triangles are merged too, in squares of 1 km. A thousand triangles out of sight cost
+  far less than one more surface. Those with more stay as they are.
+- `GlbFile` keeps objects called `tile …` apart; everything else in a .glb is one surface per material. The Dronehub kit cuts wide
+  materials with 20,000 triangles or more that way. Smaller tiles are worse: with 600 triangles in each the campus took 2.5 ms a frame longer.
+- `FarLeaves` leaves out leaves (cutout surfaces) more than 1,400 m from every camera. That needs tiles: a wood in one piece is always near.
+- Merged things in a room are left out when every camera is more than 50 m away.
+- The floor's mirror (`FloorMirror`) leaves out small things in other rooms and whatever is more than 15 m from its own room.
+
+What a room costs the graphics card is mostly two blurs, each reading a picture many times per point of the screen: the mirror in a
+glossy floor and frosted glass. `MapDetail` sets how often (8, 16 or 32), and Low has no mirror. Size of the mirror picture, and leaving out
+leaves and furniture sooner, saved nothing that could be measured, so the levels don't touch them. The level comes from the
+mod kit's `GraphicsQuality`, which follows the game's Quality preset.
+
+Graphics card time of a map in ms a frame, without the test's own load (RTX 3060 laptop, 2560x1600, the game's effects, 2026-12-27):
+
+| From | High | Medium | Low |
+| --- | --- | --- | --- |
+| Dronehub, hall start | 3.0 | 2.5 | 1.4 |
+| Dronehub, pilots' end of the hall | 3.3 | 2.9 | 1.8 |
+| Dronehub, café | 4.2 | 3.1 | 2.4 |
+| Campus, at the building | 1.5 | 1.5 | 1.5 |
+
+Without the mirror, Low also spares the processor about 0.5 ms on the main thread and 0.35 ms on the render thread in the hall.
+
+Too costly to merge: glass and other see-through surfaces (they are sorted one by one), films, glossy floors, and anything indoors
+larger than 16 m. So for an asset, a new picture costs more than new triangles, and a plain colour costs nothing.
+
+Measure with `SHOTS="speed,x,y,z,to x,y,z,field of view" HIDDEN=1 LOWEST=1 SCREEN=640x400 tools/test-world.sh maps/<id>`; `groups` instead of
+`speed` also leaves out one kind of thing at a time. `speed` compares the three levels. The hidden screen itself takes about
+5 ms of each frame, and a constant extra load about 5 ms more: without it a graphics card slows itself down when there is less to draw, and every
+saving looks smaller than it is. Subtract the line "nothing", and compare only within one run.
+
 ## Multiplayer
 
 The public room list looks up every room's level by id and uses the result without checking it. One room on a level a player
@@ -99,6 +155,12 @@ Beyond that the mod doesn't touch leaderboards, tournaments or anti-cheat.
   choosing it from "last played" is handled, but some places look a track's level up without checking. Until that is tested,
   move such tracks out before playing without the mod.
 - The game's own usage statistics record the level's name, so they will see `cw_<map id>`.
+
+A point whose colour isn't a number (a surface with a direction of length zero is enough) is one broken point on the screen, but it
+spreads over whole squares when a picture is made smaller, as the floor's mirror picture and the game's bloom are: black boxes that come
+and go. `mod/Runtime/Normals.cs` repairs such directions when a model is loaded, `Number.cginc` draws any that are left black, and
+`MirrorClean.shader` takes them out of the mirror picture, where the game's own things are too. The "broken" shot of
+`tools/test-world.sh` looks for them.
 
 Pictures are shared between models (`mod/Runtime/Pictures.cs`): the same file inside twenty .glb files is on the graphics card once,
 and is freed when the last model that uses it goes. So a big thing can be split into many models without paying for its pictures again.

@@ -147,6 +147,7 @@ namespace CustomWorlds
                 }
                 Move(spawn.transform, to, info.SpawnRotation);
                 Safe.Run("LevelSetup.ReachWholeMap", () => ReachWholeMap(info));
+                SignalLoss.Use(info.signal, loader.Root);
 
                 loader.ResortDistance = Plugin.Instance.ResortDistance.Value;
                 // A map with the wrong light is still worth flying, so this can't fail the load.

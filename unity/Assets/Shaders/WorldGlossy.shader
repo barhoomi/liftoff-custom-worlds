@@ -21,7 +21,7 @@ Shader "CustomWorlds/WorldGlossy"
         Tags { "Queue" = "Geometry" "RenderType" = "Opaque" }
         Cull [_Cull]
         CGPROGRAM
-        #pragma surface surf Standard fullforwardshadows addshadow nolightmap nodynlightmap nodirlightmap
+        #pragma surface surf Finite fullforwardshadows addshadow nolightmap nodynlightmap nodirlightmap
         #pragma target 3.5
         #define GLOSSY
         #include "WorldSurface.cginc"

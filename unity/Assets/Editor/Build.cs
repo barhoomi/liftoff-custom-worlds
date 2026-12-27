@@ -66,6 +66,7 @@ public static class Build
         PlayerSettings.productName = "CustomWorldsTest";
         PlayerSettings.runInBackground = true;
         PlayerSettings.SetManagedStrippingLevel(UnityEditor.Build.NamedBuildTarget.Standalone, ManagedStrippingLevel.Disabled);
+        PlayerSettings.enableFrameTimingStats = true;  // For the "speed" shots.
         PlayerSettings.graphicsJobs = false;  // As the game is built.
         QualitySettings.vSyncCount = 0;
         var scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);

@@ -22,6 +22,14 @@ namespace CustomWorlds
         private sealed class Asset { public Model Model; public Mesh Solid; public GameObject[] Shown = Array.Empty<GameObject>(); }
 
         private WorldLoader _world;
+        private MergedParts _merged;
+        private FarLeaves _leaves;
+        private readonly List<Part> _parts = new List<Part>();
+        private bool _merging = true;
+
+        /// <summary>For tests: how many surfaces are drawn together, and as how many.</summary>
+        public (int Surfaces, int As) Merged => _merged == null ? (0, 0) : (_merged.Replaced, _merged.Surfaces);
+
         private readonly Dictionary<string, Asset> _assets = new Dictionary<string, Asset>();
         /// <summary>What each file looked like when it was last read, whether or not that worked.</summary>
         private Dictionary<string, string> _read = new Dictionary<string, string>();
@@ -53,15 +61,45 @@ namespace CustomWorlds
 
         internal IEnumerator LoadAll()
         {
-            foreach (var id in Ids(Layout))
+            // Files are read ahead, and while one asset's collision is prepared the next one is built. They are placed in order.
+            var preparing = new Queue<Ready>();
+            var ahead = new Ahead<string, Read>(Ids(Layout), StartReading, id => { var f = new FileInfo(ModelPath(id)); return f.Exists ? f.Length : 0; }, 64L << 20);
+            var more = true;
+            while (more || preparing.Count > 0)
             {
                 Exception error = null;
-                var load = Guard(LoadAsset(id), e => error = e);
-                while (load.MoveNext()) yield return load.Current;
-                if (error != null) Problems.Add(error.Message);
+                if (more && (more = ahead.Next(out var id, out var reading)))
+                {
+                    var build = Guard(BuildAsset(id, reading, preparing.Enqueue), e => error = e);
+                    while (build.MoveNext()) yield return build.Current;
+                    if (error != null) Problems.Add(error.Message);
+                }
+                while (preparing.Count > 0 && (preparing.Peek().Baking.IsCompleted || !more || preparing.Count > 8))
+                {
+                    error = null;
+                    var finish = Guard(Finish(preparing.Dequeue()), e => error = e);
+                    while (finish.MoveNext()) yield return finish.Current;
+                    if (error != null) Problems.Add(error.Message);
+                }
             }
             Physics.SyncTransforms();
+            _merged = new MergedParts(_world.Child("Merged"), _world.Shaders, _world.Info.Bounds, Array.ConvertAll(_world.Info.reflections, r => r.Bounds));
+            var merge = _merged.Build(_parts);
+            while (merge.MoveNext()) yield return merge.Current;
+            // What changes from now on is shown on its own, so the numbers have done their work.
+            _merging = false;
+            _parts.Clear();
         }
+
+        private void Update()
+        {
+            if (Time.frameCount % 8 != 0) return;
+            var all = _world.Reflections == null || _world.Reflections.Busy;
+            _merged?.Look(all);
+            _leaves?.Look(all);
+        }
+
+        internal void Know(MeshRenderer[] all) => _leaves = new FarLeaves(all, _world.Shaders);
 
         /// <summary>Starts looking for changes. Separate from loading, so that nothing changes before the map is in use.</summary>
         public void Watch() => StartCoroutine(Watching());
@@ -91,6 +129,7 @@ namespace CustomWorlds
                     var change = Guard(isLayout ? ChangeLayout(pair.Value) : LoadAsset(pair.Key), e => error = e);
                     while (change.MoveNext()) yield return change.Current;
                     Reloads++;
+                    _world.KnowRooms();
                     if (error == null && _world.Reflections != null) _world.Reflections.Refresh();
                     var name = isLayout ? "Layout" : pair.Key;
                     _world.Changed?.Invoke(error == null ? $"{name} updated" : $"{name} not updated: {error.Message}", error == null);
@@ -121,18 +160,19 @@ namespace CustomWorlds
                 var scan = _world.BuildScan(next.Hide);
                 while (scan.MoveNext()) yield return scan.Current;
             }
+            var before = Layout;
             Layout = next;
             var wanted = new HashSet<string>(Ids(next));
             foreach (var id in _assets.Keys.Where(id => !wanted.Contains(id)).ToArray())
             {
-                Discard(_assets[id]);
+                Discard(id, _assets[id]);
                 _assets.Remove(id);
                 _read.Remove(id);
             }
             var problems = new List<string>();
             foreach (var id in wanted)
             {
-                if (_assets.TryGetValue(id, out var asset)) { Place(id, asset); continue; }
+                if (_assets.TryGetValue(id, out var asset)) { if (!SamePlaces(before, next, id)) Place(id, asset); continue; }
                 var load = Guard(LoadAsset(id), e => problems.Add(e.Message));
                 while (load.MoveNext()) yield return load.Current;
             }
@@ -142,31 +182,60 @@ namespace CustomWorlds
         /// <summary>Reads an asset and shows it in all its places. The old one stays until the new one is ready.</summary>
         private IEnumerator LoadAsset(string id)
         {
+            Ready ready = null;
+            var build = BuildAsset(id, StartReading(id), r => ready = r);
+            while (build.MoveNext()) yield return build.Current;
+            var finish = Finish(ready);
+            while (finish.MoveNext()) yield return finish.Current;
+        }
+
+        private sealed class Read { public MeshFile File; public bool Solid; }
+        /// <summary>An asset with everything made, whose collision is still being prepared on another thread.</summary>
+        private sealed class Ready { public string Id; public Asset Asset; public Task Baking; }
+
+        private Task<Read> StartReading(string id)
+        {
             _read[id] = LookAt(id);
             var path = ModelPath(id);
-            var reading = Task.Run(() =>
+            return Task.Run(() =>
             {
                 if (!File.Exists(path)) throw new FileNotFoundException($"there is no asset {id} ({path})");
                 var settings = File.Exists(SettingsPath(id)) ? JsonValue.Parse(File.ReadAllText(SettingsPath(id))) : null;
-                return (file: GlbFile.Read(path), solid: settings == null || !settings.Has("solid") || settings["solid"].Bool);
+                return new Read { File = GlbFile.Read(path), Solid = settings == null || !settings.Has("solid") || settings["solid"].Bool };
             });
+        }
+
+        private IEnumerator BuildAsset(string id, Task<Read> reading, Action<Ready> ready)
+        {
             while (!reading.IsCompleted) yield return null;
-            var (file, solid) = reading.Result;
+            var file = reading.Result.File;
             var next = new Asset { Model = new Model() };
             var done = false;
             try
             {
                 var build = next.Model.Build(file, name => file.Images[name], _world.Shaders);
                 while (build.MoveNext()) yield return build.Current;
-                if (solid)
+                Task baking = Task.CompletedTask;
+                if (reading.Result.Solid)
                 {
                     next.Solid = next.Model.Own(file.Collision.ToMesh(true));
                     var mesh = next.Solid.GetInstanceID();
-                    var baking = Task.Run(() => Physics.BakeMesh(mesh, false));
-                    while (!baking.IsCompleted) yield return null;
-                    baking.Wait();
+                    baking = Task.Run(() => Physics.BakeMesh(mesh, false));
                 }
-                if (_assets.TryGetValue(id, out var old)) Discard(old);
+                ready(new Ready { Id = id, Asset = next, Baking = baking });
+                done = true;
+            }
+            finally { if (!done) next.Model.Destroy(); }
+        }
+
+        private IEnumerator Finish(Ready ready)
+        {
+            var (id, next, done) = (ready.Id, ready.Asset, false);
+            try
+            {
+                while (!ready.Baking.IsCompleted) yield return null;
+                ready.Baking.Wait();
+                if (_assets.TryGetValue(id, out var old)) Discard(id, old);
                 _assets[id] = next;
                 Place(id, next);
                 done = true;
@@ -174,15 +243,22 @@ namespace CustomWorlds
             finally { if (!done) next.Model.Destroy(); }
         }
 
+        private static bool SamePlaces(Layout a, Layout b, string id)
+        {
+            string Places(Layout l) => string.Join(";", l.Place.Where(p => p.Asset == id).Select(p => FormattableString.Invariant($"{p.Position:R} {p.Rotation:R} {p.Scale:R}")));
+            return Places(a) == Places(b);
+        }
+
         private void Place(string id, Asset asset)
         {
+            _merged?.Split(id);
             foreach (var o in asset.Shown) _world.Remove(o);
             asset.Shown = Layout.Place.Where(p => p.Asset == id).Select(p =>
             {
                 var t = _world.Child(id);
                 t.SetPositionAndRotation(p.Position, Quaternion.Euler(p.Rotation));
                 t.localScale = Vector3.one * p.Scale;
-                asset.Model.Show(t);
+                asset.Model.Show(t, _merging ? _parts : null);
                 if (asset.Solid != null)
                 {
                     var c = new GameObject("Collision").AddComponent<MeshCollider>();
@@ -192,10 +268,12 @@ namespace CustomWorlds
                 }
                 return t.gameObject;
             }).ToArray();
+            asset.Model.Forget();
         }
 
-        private void Discard(Asset asset)
+        private void Discard(string id, Asset asset)
         {
+            _merged?.Split(id);
             foreach (var o in asset.Shown) _world.Remove(o);
             asset.Model.Destroy();
         }
@@ -203,6 +281,7 @@ namespace CustomWorlds
         private void OnDestroy()
         {
             foreach (var asset in _assets.Values) asset.Model.Destroy();
+            _merged?.Destroy();
             _assets.Clear();
         }
     }

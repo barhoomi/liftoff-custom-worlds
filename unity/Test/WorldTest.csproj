@@ -13,6 +13,7 @@
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="WorldTest.cs;$(Runtime)/*.cs" />
+    <Compile Include="../../../liftoff-modkit/kit/src/Unity/GraphicsQuality.cs;../../../liftoff-modkit/kit/src/Core/Safe.cs" />
     <Reference Include="$(Libs)/UnityEngine.dll;$(Libs)/UnityEngine.*Module.dll" Private="false" />
   </ItemGroup>
 </Project>

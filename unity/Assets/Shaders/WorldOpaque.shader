@@ -21,8 +21,8 @@ Shader "CustomWorlds/WorldOpaque"
         Tags { "Queue" = "Geometry" "RenderType" = "Opaque" }
         Cull [_Cull]
         CGPROGRAM
-        #pragma surface surf Standard fullforwardshadows addshadow nolightmap nodynlightmap nodirlightmap
-        #pragma target 3.0
+        #pragma surface surf Finite fullforwardshadows addshadow nolightmap nodynlightmap nodirlightmap
+        #pragma target 3.5
         #include "WorldSurface.cginc"
         ENDCG
     }

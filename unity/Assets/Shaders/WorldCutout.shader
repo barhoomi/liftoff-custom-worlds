@@ -21,8 +21,8 @@ Shader "CustomWorlds/WorldCutout"
         Tags { "Queue" = "AlphaTest" "RenderType" = "TransparentCutout" }
         Cull [_Cull]
         CGPROGRAM
-        #pragma surface surf Standard fullforwardshadows addshadow nolightmap nodynlightmap nodirlightmap
-        #pragma target 3.0
+        #pragma surface surf Finite fullforwardshadows addshadow nolightmap nodynlightmap nodirlightmap
+        #pragma target 3.5
         #define CUTOUT
         #include "WorldSurface.cginc"
         ENDCG

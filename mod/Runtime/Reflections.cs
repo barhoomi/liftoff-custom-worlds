@@ -14,6 +14,10 @@ namespace CustomWorlds
         /// <summary>The picture of the whole map first, then one for each room.</summary>
         public ReflectionProbe[] Probes { get; private set; }
         private bool _switchedOn;
+        private int _until;
+
+        /// <summary>While the pictures are being taken, one after another, everything has to show.</summary>
+        public bool Busy => Time.frameCount < _until;
 
         internal static Reflections Create(Transform parent, WorldInfo info)
         {
@@ -56,6 +60,7 @@ namespace CustomWorlds
             if (Probes == null) return;
             // Lower quality presets switch this off, and then no picture is ever taken.
             if (!QualitySettings.realtimeReflectionProbes) { QualitySettings.realtimeReflectionProbes = true; _switchedOn = true; }
+            _until = Time.frameCount + 60 * Probes.Length;
             foreach (var p in Probes) if (p != null) p.RenderProbe();
         }
 

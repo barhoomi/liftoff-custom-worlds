@@ -1,3 +1,4 @@
+using System;
 using System.IO;
 using BepInEx;
 using BepInEx.Configuration;
@@ -13,7 +14,9 @@ namespace CustomWorlds
         internal static Plugin Instance { get; private set; }
         internal ConfigEntry<bool> ModEnabled;
         internal ConfigEntry<float> ResortDistance;
-        internal ConfigEntry<bool> LiveReload;
+        internal ConfigEntry<bool> LiveReload, FloorReflections;
+        internal ConfigEntry<GraphicsChoice> Detail;
+        private IDisposable _quality;
         internal string MapsDir, AssetsDir;
         private string _message;
         private float _messageUntil;
@@ -28,6 +31,13 @@ namespace CustomWorlds
                 new ConfigDescription("Metres the camera moves before a scan is sorted again. Higher uses less processor time and can flicker.",
                     new AcceptableValueRange<float>(0.01f, 1f)));
             LiveReload = Config.Bind("Assets", "LiveReload", true, "Show a changed asset or layout in the running map as soon as its file is saved.");
+            FloorReflections = Config.Bind("Maps", "FloorReflections", true, "Polished floors show the room in them, with Detail at Medium or High. Off draws faster.");
+            Detail = Config.Bind("Maps", "Detail", GraphicsChoice.Automatic,
+                "How much a map shows. Automatic follows the game's Quality setting: Fastest and Fast are Low, Simple and Good are Medium, Beautiful and Fantastic are High. Low has no reflections in floors and a coarser blur in frosted glass.");
+            FloorReflections.SettingChanged += (_, __) => UseDetail();
+            Detail.SettingChanged += (_, __) => UseDetail();
+            _quality = GraphicsQuality.OnChanged(UseDetail);
+            UseDetail();
             if (!ModEnabled.Value) { Log.LogInfo("Turned off in the config: no maps added"); return; }
 
             MapsDir = Path.Combine(DataDir, "maps");
@@ -42,6 +52,15 @@ namespace CustomWorlds
             }
             Patcher.PatchAllSafe(typeof(Plugin).Assembly);
         }
+
+        private void UseDetail()
+        {
+            var level = GraphicsQuality.Resolve(Detail.Value);
+            MapDetail.Use((int)level, FloorReflections.Value);
+            Log.LogInfo($"Detail of maps: {level} ({Detail.Value}; the game's Quality is {GraphicsQuality.PresetName})");
+        }
+
+        protected override void OnModDestroy() => _quality?.Dispose();
 
         internal void Report(string mapId, string error)
         {

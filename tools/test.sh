@@ -11,6 +11,7 @@ start() { local name=$1; shift; ( "$@" > "$logs/$name" 2>&1; echo $? > "$logs/$n
 start importer env PYTHONPATH=tools:tools/tests .venv/bin/python -m unittest discover -s tools/tests
 start build lmk build mod --strict
 start anchors lmk anchors mod/anchors.json
+start signal env -u PYTHONPATH dotnet run --project tests/SignalEdge
 start rooms env -u PYTHONPATH dotnet run --project tests/RoomRules
 wait
 if [ "${1:-}" = --world ]; then
@@ -22,7 +23,7 @@ if [ "${1:-}" = --world ]; then
   cp "$logs/fixtures/layout.json" "$logs/maps/room/"
   for map in "$logs"/maps/* maps/*; do
     [ -f "$map/world.json" ] || continue
-    case "$map" in maps/*) assets=../liftoff-assets/assets;; *) assets="$logs/fixtures/assets";; esac
+    case "$map" in maps/*) assets=../liftoff-custom-maps/assets;; *) assets="$logs/fixtures/assets";; esac
     start "world-$(basename "$map")" env ASSETS="$assets" VARIANT="$logs/fixtures/variant/source/test-post.glb" tools/test-world.sh "$map"; wait
   done
 fi

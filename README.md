@@ -40,7 +40,7 @@ Open Liftoff's track editor and choose the map as the level, as for any other. T
 ## Build a map out of assets
 
 Gates, lights, seating and wall panels are assets: one folder per model, `<id>/asset.json` and `<id>/source/<id>.glb`, all in one
-folder beside this repository (`../liftoff-assets/assets`, or the one you give with `--assets`). A map's `layout.json` says which stand where, and which parts of a scan
+folder beside this repository (`../liftoff-custom-maps/assets`, or the one you give with `--assets`). A map's `layout.json` says which stand where, and which parts of a scan
 to hide because an asset replaces them. Improve an asset once and it changes in every place and every map that uses it.
 
 ```bash
@@ -50,6 +50,19 @@ tools/cw link maps/my-hall --assets path/to/assets --yes    # once: the game use
 Then fly the map with Blender open beside it. Exporting a .glb or saving `layout.json` changes the
 running map a second or two later, and a message says so. A file that can't be read leaves the map as it was and says why.
 [docs/map-format.md](docs/map-format.md) has the layout's fields and what an asset may contain.
+
+## Settings
+
+A map gets lighter or richer with Liftoff's own Quality setting (Options, Graphics), at once (from 0.7.0). To choose for maps alone, set
+`Detail` under `Maps` in `BepInEx/config/com.barhoomi.liftoff.customworlds.cfg`.
+
+| Detail | Liftoff's Quality | What changes |
+| --- | --- | --- |
+| Low | Fastest, Fast | polished floors don't reflect the room; frosted glass has a coarser blur |
+| Medium | Simple, Good | reflections and frosted glass are a little coarser |
+| High | Beautiful, Fantastic | the full look |
+
+Nothing disappears from a map at any setting, so a race is the same for everybody.
 
 ## Limits
 

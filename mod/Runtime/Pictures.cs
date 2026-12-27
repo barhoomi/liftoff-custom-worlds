@@ -19,13 +19,19 @@ namespace CustomWorlds
         /// <summary>How many different pictures are loaded.</summary>
         public static int Count => Known.Count;
 
+        /// <summary>The same for the same file. Any thread.</summary>
+        public static string Hash(byte[] file) { using (var hash = SHA1.Create()) return BitConverter.ToString(hash.ComputeHash(file)); }
+
+        /// <param name="hash">Hash(file), if it is known already.</param>
         /// <param name="color">False for normal maps and other data that must not be converted from sRGB.</param>
         /// <param name="key">What Release needs.</param>
-        public static Texture2D Take(string name, byte[] file, bool color, out string key)
+        public static Texture2D Take(string name, byte[] file, bool color, out string key, string hash = null)
         {
-            using (var hash = SHA1.Create()) key = BitConverter.ToString(hash.ComputeHash(file)) + (color ? "" : " data");
+            key = (hash ?? Hash(file)) + (color ? "" : " data");
             if (Known.TryGetValue(key, out var known)) { known.Uses++; return known.Texture; }
-            var texture = new Texture2D(2, 2, TextureFormat.RGBA32, true, !color) { name = name, anisoLevel = 8 };
+            // Trilinear: Unity's usual filter changes from one size of a picture to the next at once, and on a floor that is a line that
+            // moves along with the camera, plain to see where the floor's bumps blur the reflection of a lamp.
+            var texture = new Texture2D(2, 2, TextureFormat.RGBA32, true, !color) { name = name, anisoLevel = 8, filterMode = FilterMode.Trilinear };
             if (!texture.LoadImage(file, false))
             {
                 UnityEngine.Object.Destroy(texture);

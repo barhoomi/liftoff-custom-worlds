@@ -25,11 +25,12 @@ Shader "CustomWorlds/WorldFrosted"
         // With a name, the picture is taken once per camera and frame, not once per pane.
         GrabPass { "_CustomWorldsBehindGlass" }
         CGPROGRAM
-        #pragma surface surfFrosted Standard nolightmap nodynlightmap nodirlightmap noshadow vertex:vert
-        #pragma target 3.0
+        #pragma surface surfFrosted Finite nolightmap nodynlightmap nodirlightmap noshadow vertex:vert
+        #pragma target 3.5
         #define FROSTED
         #include "WorldSurface.cginc"
         sampler2D _CustomWorldsBehindGlass;
+        float _FrostedPoints;        // MapDetail.cs; 32 when nobody has set it.
 
         void vert(inout appdata_full v, out Input o)
         {
@@ -48,9 +49,10 @@ Shader "CustomWorlds/WorldFrosted"
             float turn = frac(52.9829189 * frac(dot(floor(at * _ScreenParams.xy), float2(0.06711056, 0.00583715)))) * 6.2831853;
             half3 behind = 0;
             float total = 0;
-            for (int k = 0; k < 32; k++)
+            int points = _FrostedPoints > 0 ? (int)_FrostedPoints : 32;
+            [loop] for (int k = 0; k < points; k++)
             {
-                float r = sqrt((k + 0.5) / 32), a = k * 2.3999632 + turn, w = 1 - 0.75 * r * r;
+                float r = sqrt((k + 0.5) / points), a = k * 2.3999632 + turn, w = 1 - 0.75 * r * r;
                 float2 p = clamp(at + radius * r * float2(cos(a), sin(a)), 0.002, 0.998);
                 behind += min(tex2Dlod(_CustomWorldsBehindGlass, float4(p, 0, 0)).rgb, 4) * w;
                 total += w;

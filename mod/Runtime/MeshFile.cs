@@ -65,6 +65,8 @@ namespace CustomWorlds
         /// <summary>From .glb assets only: what to collide with, and the pictures inside the file.</summary>
         public Primitive Collision;
         public Dictionary<string, byte[]> Images;
+        /// <summary>Pictures.Hash of each of them, made where there is time for it.</summary>
+        public Dictionary<string, string> ImageKeys;
 
         public static MeshFile Read(string path)
         {
@@ -93,6 +95,7 @@ namespace CustomWorlds
                 };
                 foreach (var index in p.Indices)
                     if ((uint)index >= (uint)vertices) throw new InvalidDataException($"{Path.GetFileName(path)} points at a vertex it doesn't have");
+                if (p.Normals != null) CustomWorlds.Normals.Fill(p.Positions, p.Indices, p.Normals);
             }
             return file;
         }

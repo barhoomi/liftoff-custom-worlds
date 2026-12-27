@@ -9,7 +9,8 @@ namespace CustomWorlds
     /// <summary>
     /// Reads a .glb as Blender exports it, so an asset needs no step between exporting it and seeing it in the game. Everything
     /// ends up in Unity space (Z mirrored), merged per material. Objects whose name starts with "collision" are not drawn: they
-    /// are what the asset collides with. Without any, that is the visible model. Safe on any thread.
+    /// are what the asset collides with. Without any, that is the visible model. Objects whose name starts with "tile" are pieces of
+    /// something wide and stay apart, so that those out of sight are skipped. Safe on any thread.
     /// </summary>
     public sealed class GlbFile
     {
@@ -62,18 +63,18 @@ namespace CustomWorlds
             for (var i = 0; i < materials.Length; i++) file.Materials[i] = Material(materials[i], file.Images, out uvs[i]);
 
             var nodes = List(_json, "nodes");
-            var parts = new SortedDictionary<int, Part>();
+            var parts = new SortedDictionary<(int material, string tile), Part>();
             var collision = new Part();
             var scenes = List(_json, "scenes");
             if (scenes.Length == 0) throw new InvalidDataException("has no scene in it");
-            foreach (var n in List(scenes[_json.Has("scene") ? _json["scene"].Int : 0], "nodes")) Walk(nodes, n.Int, Matrix4x4.identity, false, parts, collision, uvs, 0);
+            foreach (var n in List(scenes[_json.Has("scene") ? _json["scene"].Int : 0], "nodes")) Walk(nodes, n.Int, Matrix4x4.identity, false, "", parts, collision, uvs, 0);
             if (parts.Count == 0) throw new InvalidDataException("has no surfaces in it");
             file.Primitives = new MeshFile.Primitive[parts.Count];
             var at = 0;
             foreach (var pair in parts)
             {
                 var p = pair.Value;
-                var material = pair.Key == materials.Length ? -1 : pair.Key;
+                var material = pair.Key.material == materials.Length ? -1 : pair.Key.material;
                 file.Primitives[at++] = new MeshFile.Primitive
                 {
                     Name = material < 0 ? "no material" : file.Materials[material].name, Material = material, Positions = p.Positions.ToArray(),
@@ -91,13 +92,15 @@ namespace CustomWorlds
                 }
             }
             file.Collision = Solid(collision);
+            file.ImageKeys = new Dictionary<string, string>();
+            foreach (var image in file.Images) file.ImageKeys.Add(image.Key, Pictures.Hash(image.Value));
             return file;
         }
 
         private static MeshFile.Primitive Solid(Part p) =>
             new MeshFile.Primitive { Name = "collision", Material = -1, Positions = p.Positions.ToArray(), Indices = p.Indices.ToArray() };
 
-        private void Walk(JsonValue[] nodes, int index, Matrix4x4 parent, bool solid, SortedDictionary<int, Part> parts, Part collision, Matrix4x4[] uvs, int depth)
+        private void Walk(JsonValue[] nodes, int index, Matrix4x4 parent, bool solid, string tile, SortedDictionary<(int, string), Part> parts, Part collision, Matrix4x4[] uvs, int depth)
         {
             if (depth > 64) throw new InvalidDataException("objects are nested too deeply");
             var node = nodes[index];
@@ -117,15 +120,17 @@ namespace CustomWorlds
             }
             var world = parent * local;
             solid |= Name(node).StartsWith("collision", StringComparison.OrdinalIgnoreCase);
+            if (Name(node).StartsWith("tile ", StringComparison.OrdinalIgnoreCase)) tile = Name(node);
             if (node.Has("mesh"))
                 foreach (var p in _json["meshes"].Items[node["mesh"].Int]["primitives"].Items)
                 {
                     if (p.Has("mode") && p["mode"].Int != 4) continue;  // Loose points and lines.
                     var material = p.Has("material") ? p["material"].Int : uvs.Length - 1;
-                    if (!solid && !parts.ContainsKey(material)) parts.Add(material, new Part());
-                    Append(p, world, solid ? collision : parts[material], uvs[material]);
+                    var part = collision;
+                    if (!solid && !parts.TryGetValue((material, tile), out part)) parts.Add((material, tile), part = new Part());
+                    Append(p, world, part, uvs[material]);
                 }
-            foreach (var c in List(node, "children")) Walk(nodes, c.Int, world, solid, parts, collision, uvs, depth + 1);
+            foreach (var c in List(node, "children")) Walk(nodes, c.Int, world, solid, tile, parts, collision, uvs, depth + 1);
         }
 
         private void Append(JsonValue primitive, Matrix4x4 world, Part to, Matrix4x4 uvTransform)
@@ -153,7 +158,7 @@ namespace CustomWorlds
             {
                 var normals = Read(attributes["NORMAL"].Int, out _);
                 var turn = world.inverse.transpose;
-                for (var i = 0; i < count; i++) to.Normals.Add(Mirror(turn.MultiplyVector(new Vector3(normals[i * 3], normals[i * 3 + 1], normals[i * 3 + 2]))).normalized);
+                for (var i = 0; i < count; i++) to.Normals.Add(Normals.Unit(Mirror(turn.MultiplyVector(new Vector3(normals[i * 3], normals[i * 3 + 1], normals[i * 3 + 2])))));
             }
             else
             {
@@ -164,8 +169,9 @@ namespace CustomWorlds
                     var n = Vector3.Cross(to.Positions[b] - to.Positions[a], to.Positions[c] - to.Positions[a]);
                     sums[a - first] += n; sums[b - first] += n; sums[c - first] += n;
                 }
-                foreach (var n in sums) to.Normals.Add(n.normalized);
+                foreach (var n in sums) to.Normals.Add(Normals.Unit(n));
             }
+            Normals.Fill(to.Positions, to.Indices, to.Normals, first, to.Indices.Count - indices.Length / 3 * 3);
 
             var uv = attributes.Has("TEXCOORD_0") ? Read(attributes["TEXCOORD_0"].Int, out _) : null;
             for (var i = 0; i < count; i++)
